@@ -1232,3 +1232,27 @@ test("active duplicate alias is cleared only for identical progress or stale nea
   alias.state.timeOffset=5000;
   assert.equal(legacyAliasDecision(alias,byId,NOW),null);
 });
+
+// Stremio Core advance_to_video marks the next episode with timeOffset 1 and
+// cleared timeWatched and flaggedWatched while keeping the old duration.
+async function nextEpisodeMarker(){
+  const item=await libraryItem({pointer:"tt12345:1:2",bits:[true,false,false],offset:1,duration:2_893_223,flagged:0,mtime:NOW-QUIET_MS-60_000});
+  item.state.timeWatched=0;
+  return item;
+}
+
+test("native next episode marker is kept in Continue Watching",async()=>{
+  const item=await nextEpisodeMarker();
+  assert.equal(nearZeroResumeDecision(item,NOW),null);
+  assert.equal(selectNearZeroResumeItems([item],NOW).length,0);
+});
+
+test("scheduled run never writes away a native next episode marker",async()=>{
+  const before=await nextEpisodeMarker();
+  const f=fixture(before),db=new DB();
+  const env={STREMIO_AUTHKEY:"auth-key-value",EXPECTED_ACCOUNT_FINGERPRINT:await fingerprint(),BACKUP_ENCRYPTION_KEY:key(),BACKUP_DB:db,METADATA:metaBinding({id:"tt12345",type:"series",videos:videos()})};
+  const s=await run(env,NOW,{fetchImpl:f.fetchImpl,sleep:async()=>{},now:()=>NOW});
+  assert.equal(s.nearZeroLaneCandidates,0);
+  assert.equal(f.puts,0);
+  assert.equal(f.row.state.timeOffset,1);
+});

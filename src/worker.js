@@ -240,9 +240,16 @@ async function movieMarkedWatchedTransitionDecision(item,observation,now){
   if(Math.abs(Number(observation.changed_at)-Number(observation.last_watched))>15*60*1000)return null;
   return {id:item._id,before:structuredClone(item),reason:"explicit-movie-mark-watched-stale-progress"};
 }
+// Core advance_to_video queues the next episode as exactly timeOffset 1 with
+// cleared watch counters. Clearing it would drop that episode from Continue Watching.
+function isNativeNextEpisodeMarker(item){
+  const s=item?.state||{};
+  return item?.type==="series"&&Number(s.timeOffset)===1&&Number(s.timeWatched)===0&&Number(s.flaggedWatched)===0;
+}
 function nearZeroResumeDecision(item,now){
   if(!item||!["series","movie"].includes(item.type))return null;
   if(item.removed&&!item.temp)return null;
+  if(isNativeNextEpisodeMarker(item))return null;
   const state=item.state||{},offset=Number(state.timeOffset),duration=Number(state.duration);
   if(!(offset>0)||offset>NEAR_ZERO_RESUME_MAX_MS||!(duration>0))return null;
   if(now-playbackActivityTime(item)<QUIET_MS)return null;
@@ -343,6 +350,7 @@ function selectNearZeroResumeItems(items,scheduledTime){
     .filter(item=>
       ["series","movie"].includes(item?.type) &&
       !(item.removed&&!item.temp) &&
+      !isNativeNextEpisodeMarker(item) &&
       Number(item?.state?.timeOffset)>0 &&
       Number(item?.state?.timeOffset)<=NEAR_ZERO_RESUME_MAX_MS &&
       Number(item?.state?.duration)>0 &&
