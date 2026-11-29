@@ -44,6 +44,8 @@ A quiet positive resume pointer of one second or less can be treated as non-mean
 
 This rule does not infer that a title is watched. It preserves watched state, watch time, video identity and all unrelated fields.
 
+This rule never applies to a series whose `timeOffset` is exactly 1, whatever its watch counters say, because it may be the next episode marker. Unstarted markers may therefore stay indefinitely. The completion, watched intent and legacy alias rules still apply and can remove them.
+
 ### Finished resume cleanup
 
 A title is considered near the end only when playback is at least 98% complete and no more than two minutes remain. Cleanup still requires independent watched evidence. For series, the pointed episode must already be watched or recorded watch time must independently reach the same threshold. For films without the normal watched flag, recorded watch time must independently reach the same threshold. A seek near the end by itself is not enough.

@@ -1256,3 +1256,66 @@ test("scheduled run never writes away a native next episode marker",async()=>{
   assert.equal(f.puts,0);
   assert.equal(f.row.state.timeOffset,1);
 });
+
+// Core NextVideo and new episode loading can also set timeOffset 1 while the old
+// episode id and counters remain until playback progress updates them.
+async function carriedCounterMarker({timeWatched=2_700_000,flagged=1,bits=[true,false,false],pointer="tt12345:1:1"}={}){
+  const item=await libraryItem({pointer,bits,offset:1,duration:2_893_223,flagged,mtime:NOW-QUIET_MS-60_000});
+  item.state.timeWatched=timeWatched;
+  return item;
+}
+async function runSingle(before,deps={}){
+  const f=fixture(before),db=new DB();
+  const env={STREMIO_AUTHKEY:"auth-key-value",EXPECTED_ACCOUNT_FINGERPRINT:await fingerprint(),BACKUP_ENCRYPTION_KEY:key(),BACKUP_DB:db,METADATA:metaBinding({id:"tt12345",type:"series",videos:videos()})};
+  const s=await run(env,NOW,{fetchImpl:f.fetchImpl,sleep:async()=>{},now:()=>NOW,...deps});
+  return {s,f};
+}
+
+for(const [label,counters] of [
+  ["both counters",{}],
+  ["watch time only",{flagged:0}],
+  ["watched flag only",{timeWatched:0}]
+]){
+  test(`next episode marker carrying old ${label} is not near-zero noise`,async()=>{
+    const item=await carriedCounterMarker(counters);
+    assert.equal(nearZeroResumeDecision(item,NOW),null);
+    assert.equal(selectNearZeroResumeItems([item],NOW).length,0);
+  });
+}
+
+test("scheduled run never writes away a next episode marker carrying old counters",async()=>{
+  const {s,f}=await runSingle(await carriedCounterMarker());
+  assert.equal(s.nearZeroLaneCandidates,0);
+  assert.equal(s.candidates,0);
+  assert.equal(f.puts,0);
+  assert.equal(f.row.state.timeOffset,1);
+});
+
+test("reported repair priority does not clear a marker carrying old counters",async()=>{
+  const before=await carriedCounterMarker();
+  const {s,f}=await runSingle(before,{reportedRepairHashes:[await observationKey(before)]});
+  assert.equal(s.reportedLaneScanned,1);
+  assert.equal(s.reportedLaneCandidates,0);
+  assert.equal(f.puts,0);
+});
+
+test("finished series at offset one is still cleared by the completion rules",async()=>{
+  const {s,f}=await runSingle(await carriedCounterMarker({pointer:"tt12345:1:3",bits:[true,true,true]}));
+  assert.equal(s.nearZeroLaneCandidates,0);
+  assert.equal(s.verifiedWrites,1);
+  assert.equal(f.row.state.timeOffset,0);
+});
+
+test("deliberately removed series at offset one is never rewritten",async()=>{
+  const before=await carriedCounterMarker();
+  before.removed=true;
+  const {s,f}=await runSingle(before);
+  assert.equal(s.candidates,0);
+  assert.equal(f.puts,0);
+});
+
+test("movie at offset one remains near-zero noise",async()=>{
+  const item=movieItem({offset:1,duration:6_000_000,mtime:NOW-QUIET_MS-60_000});
+  assert.equal(nearZeroResumeDecision(item,NOW)?.reason,"near-zero-resume-noise");
+  assert.equal(selectNearZeroResumeItems([item],NOW).length,1);
+});

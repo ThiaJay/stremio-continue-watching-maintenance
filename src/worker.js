@@ -240,11 +240,12 @@ async function movieMarkedWatchedTransitionDecision(item,observation,now){
   if(Math.abs(Number(observation.changed_at)-Number(observation.last_watched))>15*60*1000)return null;
   return {id:item._id,before:structuredClone(item),reason:"explicit-movie-mark-watched-stale-progress"};
 }
-// Core advance_to_video queues the next episode as exactly timeOffset 1 with
-// cleared watch counters. Clearing it would drop that episode from Continue Watching.
+// Core queues the next episode as exactly timeOffset 1. advance_to_video clears the
+// watch counters, but NextVideo and new episode loading can leave the old episode id
+// and counters until progress updates. These cannot be told apart from noise, so the
+// near-zero rule never clears them. Completion rules still apply.
 function isNativeNextEpisodeMarker(item){
-  const s=item?.state||{};
-  return item?.type==="series"&&Number(s.timeOffset)===1&&Number(s.timeWatched)===0&&Number(s.flaggedWatched)===0;
+  return item?.type==="series"&&Number(item.state?.timeOffset)===1;
 }
 function nearZeroResumeDecision(item,now){
   if(!item||!["series","movie"].includes(item.type))return null;
