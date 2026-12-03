@@ -2,7 +2,7 @@
   "id": "continue-watching-maintenance",
   "name": "Continue Watching Maintenance for Stremio",
   "classification": "hosted-maintenance",
-  "status": "ACTIVE_PUBLIC_HOSTED",
+  "status": "ACTIVE_PUBLIC_HOSTED_ACCEPTED_RELEASED",
   "crossPlatform": true,
   "deviceDependency": "none",
   "releaseChannels": [
